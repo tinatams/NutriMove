@@ -1,0 +1,167 @@
+{
+  "n_images": 200,
+  "model": "nateraw/food",
+  "top1_accuracy": 0.885,
+  "top3_accuracy": 0.97,
+  "per_class_accuracy": {
+    "apple_pie": 0.8,
+    "bibimbap": 0.8,
+    "caesar_salad": 1.0,
+    "chicken_wings": 0.9,
+    "donuts": 0.9,
+    "dumplings": 0.9,
+    "french_fries": 1.0,
+    "fried_rice": 0.8,
+    "grilled_salmon": 0.9,
+    "hamburger": 0.9,
+    "ice_cream": 0.7,
+    "omelette": 0.9,
+    "pancakes": 1.0,
+    "pizza": 0.9,
+    "ramen": 1.0,
+    "spaghetti_bolognese": 1.0,
+    "steak": 0.5,
+    "sushi": 1.0,
+    "tacos": 0.9,
+    "waffles": 0.9
+  },
+  "confidence_thresholds": {
+    "0.5": {
+      "share_auto_accepted": 0.97,
+      "accuracy_when_accepted": 0.9072164948453608
+    },
+    "0.6": {
+      "share_auto_accepted": 0.935,
+      "accuracy_when_accepted": 0.93048128342246
+    },
+    "0.7": {
+      "share_auto_accepted": 0.92,
+      "accuracy_when_accepted": 0.9347826086956522
+    },
+    "0.8": {
+      "share_auto_accepted": 0.905,
+      "accuracy_when_accepted": 0.9447513812154696
+    },
+    "0.9": {
+      "share_auto_accepted": 0.87,
+      "accuracy_when_accepted": 0.9597701149425287
+    }
+  },
+  "wrong_predictions": [
+    {
+      "true": "apple_pie",
+      "pred": "cheesecake",
+      "conf": 0.445
+    },
+    {
+      "true": "apple_pie",
+      "pred": "omelette",
+      "conf": 0.907
+    },
+    {
+      "true": "bibimbap",
+      "pred": "fried_rice",
+      "conf": 0.994
+    },
+    {
+      "true": "bibimbap",
+      "pred": "tuna_tartare",
+      "conf": 0.538
+    },
+    {
+      "true": "chicken_wings",
+      "pred": "takoyaki",
+      "conf": 0.534
+    },
+    {
+      "true": "donuts",
+      "pred": "cup_cakes",
+      "conf": 0.551
+    },
+    {
+      "true": "dumplings",
+      "pred": "clam_chowder",
+      "conf": 0.344
+    },
+    {
+      "true": "fried_rice",
+      "pred": "omelette",
+      "conf": 0.99
+    },
+    {
+      "true": "fried_rice",
+      "pred": "pho",
+      "conf": 0.841
+    },
+    {
+      "true": "grilled_salmon",
+      "pred": "pork_chop",
+      "conf": 0.521
+    },
+    {
+      "true": "hamburger",
+      "pred": "omelette",
+      "conf": 0.83
+    },
+    {
+      "true": "ice_cream",
+      "pred": "frozen_yogurt",
+      "conf": 0.958
+    },
+    {
+      "true": "ice_cream",
+      "pred": "strawberry_shortcake",
+      "conf": 0.646
+    },
+    {
+      "true": "ice_cream",
+      "pred": "poutine",
+      "conf": 0.51
+    },
+    {
+      "true": "omelette",
+      "pred": "huevos_rancheros",
+      "conf": 0.993
+    },
+    {
+      "true": "pizza",
+      "pred": "ravioli",
+      "conf": 0.192
+    },
+    {
+      "true": "steak",
+      "pred": "baby_back_ribs",
+      "conf": 0.708
+    },
+    {
+      "true": "steak",
+      "pred": "pork_chop",
+      "conf": 0.48
+    },
+    {
+      "true": "steak",
+      "pred": "filet_mignon",
+      "conf": 0.983
+    },
+    {
+      "true": "steak",
+      "pred": "foie_gras",
+      "conf": 0.976
+    },
+    {
+      "true": "steak",
+      "pred": "prime_rib",
+      "conf": 0.794
+    },
+    {
+      "true": "tacos",
+      "pred": "foie_gras",
+      "conf": 0.374
+    },
+    {
+      "true": "waffles",
+      "pred": "apple_pie",
+      "conf": 0.823
+    }
+  ]
+}

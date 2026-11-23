@@ -1,0 +1,18 @@
+# core
+numpy
+pandas
+scikit-learn
+joblib
+matplotlib
+pillow
+requests
+paho-mqtt>=2.0
+# food model + Food-101 images
+torch
+transformers
+datasets
+# WISDM loader (not on PyPI; installed from GitHub)
+whar-datasets @ git+https://github.com/teco-kit/whar-datasets.git
+playwright
+# week 4
+streamlit
