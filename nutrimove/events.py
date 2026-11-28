@@ -1,6 +1,14 @@
 """One event format shared by every part of the system."""
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime
+
+
+def normalize_ts(ts: str) -> str:
+    """Every timestamp in the system is a naive local ISO string, e.g. 2026-11-23T08:00:00 (replay uses simulated time)."""
+    dt = datetime.fromisoformat(ts)
+    if dt.tzinfo is not None:
+        dt = dt.astimezone().replace(tzinfo=None)
+    return dt.isoformat(timespec="seconds")
 
 
 def make_event(event_type: str, payload: dict, ts: str | None = None, source: str = "replay") -> dict:
@@ -12,7 +20,7 @@ def make_event(event_type: str, payload: dict, ts: str | None = None, source: st
     return {
         "id": str(uuid.uuid4()),
         "type": event_type,
-        "ts": ts or datetime.now(timezone.utc).isoformat(),
+        "ts": normalize_ts(ts) if ts else datetime.now().isoformat(timespec="seconds"),
         "source": source,
         "payload": payload,
     }

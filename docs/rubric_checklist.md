@@ -10,3 +10,12 @@
 
 Deliverables: repo + README, problem card (wk 1), one-page design, decision log (3 scenarios, one "no action"),
 3-min demo video, 5 slides (user, problem, demo, results, next step), AI-use statement, contribution table.
+
+## Where each item lives
+| Rubric item | Evidence in this repo |
+|---|---|
+| End-to-end loop | `replay run ...` -> broker -> `agent run` -> `nutrimove/actions` (see `agent listen`) |
+| Agent quality and safety | `rules.py`, `docs/design.md`, `docs/decision_log.md`, verify tab |
+| Data and detection | `results/activity_metrics.json`, `results/food_metrics.json`, confusion matrix |
+| Demo, pitch, docs | `README.md`, `docs/demo_script.md`, `docs/slides_outline.md` |
+| Understanding + AI use | `docs/ai_use_statement.md`; be ready to explain `energy.py` and `rules.py` |

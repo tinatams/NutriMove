@@ -50,3 +50,14 @@ Calorie values are estimates, not medical advice.
 ## Stretch (only if time): lifestyle goals
 User picks a goal (maintain / gradual loss / gradual gain) that shifts the daily calorie target by a fixed amount.
 Dashboard compares intake vs. burn against that target. Skipped without penalty if time runs out.
+
+## Implementation map
+| Design item | Code |
+|---|---|
+| `lookup_nutrition` | `nutrition.lookup` (cache -> USDA API -> fallback) |
+| `estimate_burn` | `energy.kcal_burned`, `energy.kcal_above_rest` |
+| `get_day_summary` | `review.summarize_day`, `review.summarize_week` |
+| `notify`, `request_info`, `no_action`, generate summary | decisions logged by `agent.py`, published on `nutrimove/actions` |
+| Decision rules | `rules.py` (thresholds in `config.py`) |
+| Human approval | meals count only after the user confirms them on the dashboard; the agent never edits the meal log |
+| LLM | `llm.explain` (daily/weekly text; template fallback) |

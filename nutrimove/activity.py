@@ -2,6 +2,7 @@
 Activity recognition: WISDM accelerometer windows -> Random Forest.
 
   python -m nutrimove.activity train     # download WISDM (first run), train, evaluate on held-out subjects
+  python -m nutrimove.activity export    # save held-out windows for the replay (runs automatically if missing)
 """
 import json
 import sys
@@ -9,8 +10,8 @@ import sys
 import joblib
 import numpy as np
 
-from .config import (ACTIVITY_MODEL_PATH, DATA_DIR, MODELS_DIR, RESULTS_DIR,
-                     WHAR_DIR, WINDOW_OVERLAP, WINDOW_SECONDS)
+from .config import (ACTIVITY_MODEL_PATH, DATA_DIR, MODELS_DIR, REPLAY_WINDOWS_PATH,
+                     RESULTS_DIR, WHAR_DIR, WINDOW_OVERLAP, WINDOW_SECONDS)
 
 FEATURE_NAMES = (
     [f"{stat}_{ax}" for ax in "xyz" for stat in ("mean", "std", "min", "max")]
@@ -30,8 +31,8 @@ def window_features(w: np.ndarray) -> np.ndarray:
     return np.array(feats)
 
 
-def load_wisdm_features():
-    """Returns X (n,15), y (activity names), groups (subject ids)."""
+def _load_wisdm():
+    """Runs the WHAR pipeline (downloads WISDM on first use, then cached)."""
     from whar_datasets import PreProcessingPipeline, WHARDatasetID, get_dataset_cfg
     from whar_datasets.utils.loading import open_window_store
 
@@ -44,15 +45,41 @@ def load_wisdm_features():
 
     names = dict(zip(activity_df["activity_id"], activity_df["activity_name"]))
     sess = session_df.drop_duplicates("session_id").set_index("session_id")
-    act_of = sess["activity_id"].to_dict()
-    subj_of = sess["subject_id"].to_dict()
+    return store, window_df, names, sess["activity_id"].to_dict(), sess["subject_id"].to_dict()
 
+
+def load_wisdm_features():
+    """Returns X (n,15), y (activity names), groups (subject ids)."""
+    store, window_df, names, act_of, subj_of = _load_wisdm()
     X, y, g = [], [], []
     for wid, sid in zip(window_df["window_id"], window_df["session_id"]):
         X.append(window_features(store.get_array(str(wid))))
         y.append(str(names[act_of[sid]]))
         g.append(subj_of[sid])
     return np.array(X), np.array(y), np.array(g)
+
+
+def export_replay_windows(max_per_activity: int = 300) -> None:
+    """Saves raw windows from the HELD-OUT test subjects (same split as training) for the replay."""
+    from collections import defaultdict
+    from sklearn.model_selection import GroupShuffleSplit
+
+    store, window_df, names, act_of, subj_of = _load_wisdm()
+    sids = window_df["session_id"].tolist()
+    groups = np.array([subj_of[s] for s in sids])
+    _, test_idx = next(GroupShuffleSplit(n_splits=1, test_size=0.25, random_state=0)
+                       .split(np.zeros(len(groups)), groups=groups))
+    rng = np.random.default_rng(0)
+    bucket = defaultdict(list)
+    for i in test_idx:
+        bucket[str(names[act_of[sids[i]]]).lower()].append(i)
+    out = {}
+    for act, idxs in bucket.items():
+        pick = rng.choice(idxs, size=min(len(idxs), max_per_activity), replace=False)
+        out[act] = np.stack([np.array(store.get_array(str(window_df["window_id"].iloc[i]))) for i in pick])
+    DATA_DIR.mkdir(exist_ok=True)
+    np.savez_compressed(REPLAY_WINDOWS_PATH, **out)
+    print(f"Saved replay windows for {sorted(out)} -> {REPLAY_WINDOWS_PATH}")
 
 
 def fit_and_evaluate(X, y, groups, seed: int = 0):
@@ -112,5 +139,7 @@ def load_model() -> dict:
 if __name__ == "__main__":
     if len(sys.argv) > 1 and sys.argv[1] == "train":
         train()
+    elif len(sys.argv) > 1 and sys.argv[1] == "export":
+        export_replay_windows()
     else:
         print(__doc__)
