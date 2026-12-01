@@ -1,4 +1,5 @@
 """Central settings. Everything tweakable lives here."""
+import json
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -44,6 +45,13 @@ MET = {
 
 # --- Synthetic user (no real personal/health data goes into any GenAI tool) ---
 USER = {"name": "Demo User", "age": 25, "sex": "F", "weight_kg": 60.0, "height_cm": 165.0}
+# These are only DEFAULTS: the dashboard Settings tab saves your real numbers in the database and overrides them.
+# (Optional, older way: put them in data/user.json, e.g. {"age": 20, "sex": "F", "weight_kg": 55, "height_cm": 160}.
+# Heart-rate calories depend on them.) Real body data then lives in your local database (the LLM only gets daily
+# totals, never these numbers directly), so update docs/ai_use_statement.md if you switch from the synthetic user.
+_USER_FILE = DATA_DIR / "user.json"
+if _USER_FILE.exists():
+    USER = {**USER, **json.loads(_USER_FILE.read_text())}
 
 # ===================== Weeks 3-5 =====================
 DB_PATH = DATA_DIR / "nutrimove.db"
@@ -85,3 +93,16 @@ DEFAULT_SERVING_G = {
     "ice_cream": 100, "apple_pie": 125, "chicken_wings": 150, "steak": 200, "tacos": 100,
     "donuts": 60, "bibimbap": 350, "dumplings": 120, "waffles": 100, "grilled_salmon": 150,
 }
+
+# ===================== Live phone (Sensor Logger) + heart rate =====================
+PHONE_PORT = 8000                # Sensor Logger pushes here: http://<laptop-ip>:8000/data
+LIVE_EVENT_SECONDS = 30          # one activity event per this many seconds of phone data
+LIVE_SAMPLE_HZ = 20              # WISDM rate: phone data is resampled to this before the classifier sees it
+
+# How calorie burn is estimated for each activity event:
+#   "motion"    - MET of the classified activity (original behaviour; ignores heart rate)
+#   "hybrid"    - heart rate when it is available and high enough to be reliable, otherwise MET   (recommended)
+#   "heartrate" - heart rate only; below HR_MIN_RELIABLE or without HR the event counts as resting (extra = 0)
+ENERGY_MODE = "hybrid"
+HR_MIN_RELIABLE = 90             # bpm. The Keytel formula is only validated during exercise (roughly 90-150+ bpm)
+HR_VALID_RANGE = (30, 220)       # readings outside this are sensor glitches and are dropped

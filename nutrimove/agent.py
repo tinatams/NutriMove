@@ -58,11 +58,26 @@ def handle_food(conn, event: dict, auto_confirm: bool) -> list[dict]:
 
 def handle_activity(conn, event: dict) -> list[dict]:
     p, ts = event["payload"], normalize_ts(event["ts"])
-    w = C.USER["weight_kg"]
-    db.insert_activity(conn, event["id"], ts, p["activity"], p["confidence"], p["duration_s"],
-                       energy.met_for(p["activity"]), round(energy.kcal_burned(p["activity"], p["duration_s"], w), 2),
-                       round(energy.kcal_above_rest(p["activity"], p["duration_s"], w), 2))
+    hr = p.get("hr_bpm")  # optional: median heart rate over this event (live phone/watch only; replay has none)
+    e = energy.estimate(p["activity"], p["duration_s"], db.get_user(conn), hr, db.get_energy_mode(conn))
+    db.insert_activity(conn, event["id"], ts, p["activity"], p["confidence"], p["duration_s"], round(e["met"], 2),
+                       round(e["total"], 2), round(e["extra"], 2), hr_bpm=hr,
+                       kcal_extra_motion=round(e["extra_motion"], 2), energy_source=e["source"])
     return _decide(conn, ts, rules.rules_after_activity(conn, datetime.fromisoformat(ts)))
+
+
+def recompute_activities(conn) -> int:
+    """Re-estimate stored activity calories with the CURRENT profile and mode (calories are saved when an event arrives,
+    so changing weight or mode in Settings only affects new events until you do this)."""
+    user, mode = db.get_user(conn), db.get_energy_mode(conn)
+    rows = conn.execute("SELECT id, activity, duration_s, hr_bpm FROM activities").fetchall()
+    for r in rows:
+        e = energy.estimate(r["activity"], r["duration_s"], user, r["hr_bpm"], mode)
+        conn.execute("UPDATE activities SET met=?, kcal_total=?, kcal_extra=?, kcal_extra_motion=?, energy_source=? WHERE id=?",
+                     (round(e["met"], 2), round(e["total"], 2), round(e["extra"], 2), round(e["extra_motion"], 2),
+                      e["source"], r["id"]))
+    conn.commit()
+    return len(rows)
 
 
 def handle_control(conn, event: dict) -> list[dict]:

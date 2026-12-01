@@ -11,7 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # lets `streaml
 import pandas as pd
 import streamlit as st
 
-from nutrimove import agent, config as C, db, review
+from nutrimove import agent, config as C, db, energy, review
 
 st.set_page_config(page_title="NutriMove", page_icon="🥗", layout="wide")
 conn = db.connect()
@@ -31,8 +31,8 @@ st.sidebar.caption("Calories are rough estimates from open datasets, not medical
 
 facts = review.summarize_day(conn, day)
 
-tab_today, tab_verify, tab_agent, tab_live = st.tabs(
-    [f"📊 Today", f"✅ Verify meals ({len(db.pending_meals(conn))})", "🤖 Agent", "📷 Try it live"])
+tab_today, tab_verify, tab_agent, tab_live, tab_settings = st.tabs(
+    [f"📊 Today", f"✅ Verify meals ({len(db.pending_meals(conn))})", "🤖 Agent", "📷 Try it live", "⚙️ Settings"])
 
 # ---------------- today ----------------
 with tab_today:
@@ -57,6 +57,9 @@ with tab_today:
             st.caption(f"{facts['unverified_meals']} meal(s) are not verified yet and are not counted.")
         for item in facts["irregular"]:
             st.caption(f"⚠️ {item}")
+        if facts["hr_min"]:
+            st.caption(f"❤️ Heart rate was used for {facts['hr_min']} min of activity ({C.ENERGY_MODE} mode). Activity burn: "
+                       f"{facts['extra']} kcal as counted vs {facts['extra_motion']} kcal if motion only.")
 
         left, right = st.columns(2)
         with left:
@@ -126,6 +129,8 @@ with tab_agent:
 # ---------------- live ----------------
 with tab_live:
     st.write("Take or upload a photo of food. It goes through the same classifier and event pipeline as the replay.")
+    st.caption("On a phone over Wi-Fi the browser blocks the live camera (it needs HTTPS), so use the uploader below: "
+               "'Browse files' then 'Take Photo' opens your phone camera and works fine.")
     photo = st.camera_input("Take a photo") or st.file_uploader("...or upload one", type=["jpg", "jpeg", "png"])
     if photo is not None and st.button("Classify and log"):
         from PIL import Image
@@ -146,3 +151,45 @@ with tab_live:
             st.success(f"Sent: {top[0]['label'].replace('_', ' ')} ({top[0]['score']:.0%}). Verify it in the Verify tab.")
         except Exception as e:
             st.error(f"Could not reach the broker ({e}). Is Mosquitto and the agent running?")
+
+# ---------------- settings ----------------
+MODE_HELP = {
+    "motion": "Motion only: calories from the detected activity (walking, sitting...). Ignores heart rate.",
+    "hybrid": f"Hybrid (recommended): heart rate when it is {C.HR_MIN_RELIABLE}+ bpm, otherwise motion.",
+    "heartrate": "Heart rate only: below the reliable range, or with no heart rate, counts as resting.",
+}
+with tab_settings:
+    if st.session_state.get("settings_msg"):
+        st.success(st.session_state.pop("settings_msg"))
+    user = db.get_user(conn)
+    st.subheader("About you")
+    st.caption("Used by the calorie formulas (resting energy and heart-rate burn). Saved only in your local database; "
+               "the LLM never receives these numbers, only daily totals such as your calorie target.")
+    with st.form("profile"):
+        name = st.text_input("Name", user["name"])
+        c1, c2 = st.columns(2)
+        age = c1.number_input("Age", 10, 100, int(user["age"]), 1)
+        sex = c2.selectbox("Sex used in the formulas", ["F", "M"], index=0 if user["sex"] == "F" else 1,
+                           format_func=lambda x: {"F": "Female", "M": "Male"}[x])
+        weight = c1.number_input("Weight (kg)", 30.0, 250.0, float(user["weight_kg"]), 0.5)
+        height = c2.number_input("Height (cm)", 120.0, 230.0, float(user["height_cm"]), 1.0)
+        modes = list(MODE_HELP)
+        mode = st.selectbox("Calorie burn method", modes, index=modes.index(db.get_energy_mode(conn)),
+                            format_func=lambda m: MODE_HELP[m])
+        if st.form_submit_button("Save", type="primary"):
+            try:
+                db.set_user(conn, name=name, age=age, sex=sex, weight_kg=weight, height_cm=height)
+                db.set_energy_mode(conn, mode)
+                st.session_state["settings_msg"] = "Saved. New activity uses these numbers right away."
+                st.rerun()
+            except ValueError as e:
+                st.error(str(e))
+    st.metric("Resting energy (BMR) with these numbers", f"{round(energy.bmr(user))} kcal/day")
+
+    st.subheader("Past activity")
+    n_acts = conn.execute("SELECT COUNT(*) FROM activities").fetchone()[0]
+    st.caption("Activity calories are worked out when each event arrives, so earlier events keep the old numbers. "
+               "Recalculate them if you just changed your profile or the method.")
+    if st.button(f"Recalculate all {n_acts} stored activity events", disabled=n_acts == 0):
+        st.session_state["settings_msg"] = f"Recalculated {agent.recompute_activities(conn)} activity events."
+        st.rerun()

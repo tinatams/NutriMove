@@ -14,10 +14,12 @@ def summarize_day(conn, day: str) -> dict:
 
     intake = sum(m["kcal"] or 0 for m in meals)
     minutes = defaultdict(float)
-    extra = 0.0
+    extra = extra_motion = hr_s = 0.0
     for a in acts:
         minutes[a["activity"].lower()] += a["duration_s"] / 60
         extra += a["kcal_extra"]
+        extra_motion += a["kcal_extra"] if a["kcal_extra_motion"] is None else a["kcal_extra_motion"]
+        hr_s += a["duration_s"] if a["energy_source"] == "heart_rate" else 0.0
     active_min = sum(minutes[k] for k in C.ACTIVE)
     sedentary_min = sum(minutes[k] for k in C.SEDENTARY)
 
@@ -31,13 +33,14 @@ def summarize_day(conn, day: str) -> dict:
     if acts and active_min < C.ACTIVE_MIN_TARGET:
         irregular.append(f"only {active_min:.0f} active minutes (aim for {C.ACTIVE_MIN_TARGET}+)")
 
-    facts = energy.daily_balance(intake, extra, C.USER, goal)
+    facts = energy.daily_balance(intake, extra, db.get_user(conn), goal)
     facts.update({
         "day": day, "n_meals": len(meals), "meals": [f"{m['label']} ({m['kcal']:.0f} kcal)" for m in meals],
         "unverified_meals": sum(m["status"] == "pending" for m in all_meals),
         "active_min": round(active_min), "sedentary_min": round(sedentary_min),
         "minutes_by_activity": {k: round(v) for k, v in minutes.items()},
         "irregular": irregular, "has_data": bool(all_meals or acts),
+        "extra_motion": round(extra_motion), "hr_min": round(hr_s / 60, 1),   # for the heart-rate vs motion comparison
     })
     return facts
 
