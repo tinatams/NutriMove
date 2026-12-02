@@ -32,7 +32,6 @@ streamlit run nutrimove/dashboard.py                # 3. the dashboard
 python -m nutrimove.replay run balanced_day --reset # 4. the "sensors": try balanced_day, sedentary_no_meals, low_confidence_meal, week
 ```
 In the dashboard: verify the meals (Verify tab), watch the Today and Agent tabs update.
-Optional: `python -m nutrimove.agent listen` shows the notifications as they are published (the "phone").
 
 ## Checks
 
@@ -93,6 +92,8 @@ Open `http://<laptop-ip>:8000/` on the phone to check which sensors arrive. No p
 simulate walking --hr 130` sends fake Sensor Logger data; add `--direct` to `serve` to skip the broker.
 
 Phone camera: open the dashboard on the phone, tab "Try it live", use the uploader and choose "Take Photo".
+
+Optional: `python -m nutrimove.agent listen` shows the notifications as they are published (the "phone").
 
 **Calorie burn mode** (`ENERGY_MODE` in `config.py`): `motion` (MET of the detected activity), `hybrid` (heart rate when
 >= 90 bpm, otherwise MET; default) or `heartrate` (heart rate only). The Today tab shows heart-rate vs motion-only burn side by side.

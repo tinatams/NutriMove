@@ -10,6 +10,9 @@ How it works: the page grabs a small frame every 1/fps seconds, POSTs it here, t
 and the answer is drawn in the corner. The page waits for each answer before sending the next frame, so a slow
 laptop just lowers the frame rate instead of building a backlog.
 
+The dashboard's "Live camera" tab starts and stops the same server for you (laptop webcam embedded in the tab, or an
+HTTPS link for your phone), so you normally don't need the commands above.
+
 Limits: the model only knows 101 foods. It will always guess *some* food, even for a hand or a laptop, so low
 confidence is shown as "looking...". It does not find several dishes at once; it labels the whole frame.
 """
@@ -196,39 +199,87 @@ def _make_sink(direct: bool):
     return lambda ev: pub.publish(C.TOPIC_FOOD, ev)
 
 
+_running: dict = {}          # "local" / "lan" -> {"srv", "url", "tmp"}; lives as long as the Python process
+_lock = threading.Lock()
+PORTS = {"local": LIVE_PORT, "lan": LIVE_PORT + 1}
+
+
+def default_classifier():
+    """Loads the Food-101 model (slow the first time) and returns a classify(image) function."""
+    from .food import _get_pipe, classify
+    _get_pipe()
+    return lambda im: classify(im, top_k=3)
+
+
+def running() -> dict:
+    """{"local": url, "lan": url} for the servers currently up."""
+    with _lock:
+        return {k: v["url"] for k, v in _running.items()}
+
+
+def start(lan: bool = False, fps: float = 1.0, direct: bool = True, classify=None, sink=None, port: int | None = None) -> str:
+    """
+    Start the live camera server in a background thread and return its URL (idempotent per mode).
+    lan=False: http://localhost, reachable only from this laptop (the webcam).
+    lan=True:  https on your Wi-Fi, for a phone; the URL carries a secret token. Phones only allow cameras over HTTPS.
+    Raises OSError if the port is already taken (e.g. another live camera is running).
+    """
+    key = "lan" if lan else "local"
+    with _lock:
+        if key in _running:
+            return _running[key]["url"]
+    classify = classify or default_classifier()
+    token = secrets.token_urlsafe(8)
+    port = port or PORTS[key]
+    srv = make_server(classify, sink or _make_sink(direct), token, host="0.0.0.0" if lan else "127.0.0.1", port=port)
+    tmp = None
+    if lan:
+        tmp = tempfile.TemporaryDirectory()
+        cert, keyfile = _self_signed(Path(tmp.name))
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, keyfile)
+        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
+        from .phone import lan_ip
+        url = f"https://{lan_ip()}:{port}/?t={token}&fps={fps}"
+    else:
+        url = f"http://localhost:{port}/?t={token}&fps={fps}"
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    with _lock:
+        _running[key] = {"srv": srv, "url": url, "tmp": tmp}
+    return url
+
+
+def stop(which: str | None = None) -> None:
+    """Stop one server ("local" / "lan") or all of them."""
+    with _lock:
+        keys = [which] if which else list(_running)
+        items = [(k, _running.pop(k)) for k in keys if k in _running]
+    for _, r in items:
+        r["srv"].shutdown()
+        r["srv"].server_close()
+        if r["tmp"]:
+            r["tmp"].cleanup()
+
+
 def main(argv: list[str]) -> None:
     if "-h" in argv or "--help" in argv:
         return print(__doc__)
     lan, direct = "--lan" in argv, "--direct" in argv
     fps = float(argv[argv.index("--fps") + 1]) if "--fps" in argv else 1.0
-    from .food import _get_pipe, classify
     print("Loading the food model (first run downloads it)...")
-    _get_pipe()
-    token = secrets.token_urlsafe(8)
-    srv = make_server(lambda im: classify(im, top_k=3), _make_sink(direct), token,
-                      host="0.0.0.0" if lan else "127.0.0.1")
-    tmp = None
-    if lan:  # phones only allow the camera on HTTPS
-        tmp = tempfile.TemporaryDirectory()
-        cert, key = _self_signed(Path(tmp.name))
-        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
-        ctx.load_cert_chain(cert, key)
-        srv.socket = ctx.wrap_socket(srv.socket, server_side=True)
-        from .phone import lan_ip
-        url = f"https://{lan_ip()}:{LIVE_PORT}/?t={token}&fps={fps}"
+    url = start(lan=lan, fps=fps, direct=direct, port=LIVE_PORT)
+    if lan:
         print(f"Open this on your phone:\n  {url}\nSafari/Chrome will warn about the certificate (it is self-made): "
               "tap Advanced / Show Details, then continue. Then allow the camera.")
     else:
-        print(f"Open on this laptop:\n  http://localhost:{LIVE_PORT}/?t={token}&fps={fps}")
+        print(f"Open on this laptop:\n  {url}")
     print(f"({'direct to database' if direct else 'via broker'}). Ctrl+C to stop.")
     try:
-        srv.serve_forever()
+        threading.Event().wait()
     except KeyboardInterrupt:
         print("\nStopped.")
     finally:
-        srv.server_close()
-        if tmp:
-            tmp.cleanup()
+        stop()
 
 
 if __name__ == "__main__":

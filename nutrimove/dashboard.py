@@ -10,8 +10,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))  # lets `streaml
 
 import pandas as pd
 import streamlit as st
+import streamlit.components.v1 as components
 
-from nutrimove import agent, config as C, db, energy, review
+from nutrimove import agent, config as C, db, energy, live, review
 
 st.set_page_config(page_title="NutriMove", page_icon="🥗", layout="wide")
 conn = db.connect()
@@ -81,6 +82,7 @@ with tab_verify:
     if not pending:
         st.success("Nothing to verify.")
     st.caption("Confirm what the camera saw (and how much you ate) so the calories are counted.")
+    st.button("🔄 Refresh")  # meals logged from the live camera appear after the page reruns
     for m in pending:
         top3 = json.loads(m["top3"] or "[]")
         options = [t["label"] for t in top3] + [f for f in C.DEFAULT_SERVING_G if f not in [t["label"] for t in top3]]
@@ -140,9 +142,50 @@ with tab_agent:
 
 # ---------------- live ----------------
 with tab_live:
-    st.write("Take or upload a photo of food. It goes through the same classifier and event pipeline as the replay.")
-    st.caption("On a phone over Wi-Fi the browser blocks the live camera (it needs HTTPS), so use the uploader below: "
-               "'Browse files' then 'Take Photo' opens your phone camera and works fine.")
+    st.subheader("Live camera")
+    st.caption("Streams small frames to the food model and shows the best guess in the corner. The model knows 101 foods and "
+               "labels the whole frame, so non-food shows as 'looking...'. 'Log this meal' sends it to the Verify tab.")
+    urls = live.running()
+    fps = st.select_slider("Frames per second (lower = lighter on your laptop)", options=[0.25, 0.5, 1.0, 2.0], value=1.0,
+                           disabled=bool(urls))
+    if "local" in urls:
+        getattr(st, "iframe", components.iframe)(urls["local"], height=560)
+        c1, c2, c3 = st.columns(3)
+        c1.link_button("Open in its own tab", urls["local"])
+        c2.button("🔄 Check for newly logged meals")
+        if c3.button("■ Stop live camera"):
+            live.stop("local")
+            st.rerun()
+        st.caption("If the camera stays black here, your browser blocked it inside the page: use 'Open in its own tab'.")
+    elif st.button("▶ Start live camera (this laptop's webcam)"):
+        try:
+            with st.spinner("Loading the food model (the first time takes a while)..."):
+                live.start(lan=False, fps=fps)
+            st.rerun()
+        except OSError as e:
+            st.error(f"Could not start ({e}). Is `python -m nutrimove.live` still running in a terminal?")
+
+    st.markdown("**Use your phone's camera instead**")
+    if "lan" in urls:
+        st.code(urls["lan"], language=None)
+        st.warning("Open this link on your phone (same Wi-Fi). Your browser will warn about the certificate once because it is "
+                   "self-made: choose Advanced / Show Details, then continue. Anyone on this network who has the link can use "
+                   "it, so prefer your phone's hotspot over public Wi-Fi, and stop it when you are done.")
+        if st.button("■ Stop phone camera"):
+            live.stop("lan")
+            st.rerun()
+    elif st.button("▶ Start phone camera (HTTPS on this Wi-Fi)"):
+        try:
+            with st.spinner("Loading the food model and making a certificate..."):
+                live.start(lan=True, fps=fps)
+            st.rerun()
+        except (OSError, FileNotFoundError) as e:
+            st.error(f"Could not start ({e}).")
+
+    st.divider()
+    st.subheader("Or just take a photo")
+    st.caption("On a phone over Wi-Fi the browser blocks the live camera inside this page (it needs HTTPS), so use the "
+               "uploader below: 'Browse files' then 'Take Photo' opens your phone camera and works fine.")
     photo = st.camera_input("Take a photo") or st.file_uploader("...or upload one", type=["jpg", "jpeg", "png"])
     if photo is not None and st.button("Classify and log"):
         from PIL import Image
@@ -156,13 +199,15 @@ with tab_live:
         path = C.UPLOADS_DIR / f"{pd.Timestamp.now():%Y%m%d_%H%M%S}.jpg"
         img.save(path)
         ev = food_event(top[0]["label"], top[0]["score"], top, str(path.relative_to(C.ROOT)))
+        name = f"{top[0]['label'].replace('_', ' ')} ({top[0]['score']:.0%})"
         try:
             pub = Publisher()
             pub.publish(C.TOPIC_FOOD, ev)
             pub.close()
-            st.success(f"Sent: {top[0]['label'].replace('_', ' ')} ({top[0]['score']:.0%}). Verify it in the Verify tab.")
-        except Exception as e:
-            st.error(f"Could not reach the broker ({e}). Is Mosquitto and the agent running?")
+            st.success(f"Sent: {name}. Verify it in the Verify tab.")
+        except Exception:
+            agent.handle(conn, ev)  # no broker running: log it directly so the demo still works
+            st.success(f"Logged: {name} (no broker running, so it was saved directly). Press 'Check for newly logged meals' above, then verify it.")
 
 # ---------------- settings ----------------
 MODE_HELP = {
