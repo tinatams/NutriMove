@@ -19,6 +19,8 @@ def _daily_template(f: dict) -> str:
     s = (f"On {f['day']} you logged about {f['intake']} kcal across {f['n_meals']} meal(s). "
          f"Your estimated energy use was {f['expenditure']} kcal and your {f['goal']} target was {f['target']} kcal "
          f"({f['ratio']:.0%} of target). ")
+    if f.get("unverified_meals"):
+        s += f"{f['unverified_meals']} meal(s) are still waiting for you to verify and are not counted yet. "
     s += {"on_track": "Your eating matched your activity level well. ",
           "over": "You ate more than your activity level suggests. A walk after meals or a lighter portion could balance it. ",
           "under": "You ate less than your activity level suggests. Check that all meals were logged, and make sure you are eating enough. "}[f["status"]]

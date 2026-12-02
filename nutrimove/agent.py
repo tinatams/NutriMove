@@ -80,6 +80,19 @@ def recompute_activities(conn) -> int:
     return len(rows)
 
 
+def refresh_daily_summary(conn, day: str) -> dict | None:
+    """Rewrite the daily summary for `day` from the data as it is NOW (e.g. after you verified meals, which the
+    automatic end-of-day review could not know about). Sends no new alert. Returns None if the day has no data."""
+    facts = review.summarize_day(conn, day)
+    if not facts["has_data"]:
+        return None
+    text, used = llm.explain("daily", facts)
+    db.add_summary(conn, "daily", day, text, facts, used)
+    return _log(conn, f"{day}T{datetime.now():%H:%M:%S}",
+                {"rule": "daily_review", "action": "generate_summary", "message": text,
+                 "reason": f"refreshed on request; intake {facts['intake']} vs target {facts['target']} kcal ({facts['status']})"}, used)
+
+
 def handle_control(conn, event: dict) -> list[dict]:
     p, ts = event["payload"], normalize_ts(event["ts"])
     cmd, day = p["cmd"], p.get("day") or ts[:10]

@@ -116,9 +116,21 @@ with tab_agent:
         st.caption(f"rule: {d['rule']} · why: {d['reason']}")
 
     st.subheader("Summaries")
+    st.caption("The daily summary is written automatically at the end of the day, so it can miss meals you verified "
+               "afterwards. Regenerate it to use everything logged so far (this sends no new alert).")
+    if st.button(f"🔄 Generate new summary for {day}"):
+        if agent.refresh_daily_summary(conn, day) is None:
+            st.warning("Nothing logged for this day yet.")
+        else:
+            st.rerun()
     for s in db.summaries(conn):
         with st.expander(f"{s['kind'].title()} · {s['day']} ({'LLM' if s['llm'] else 'template'})", expanded=(s["day"] == day)):
             st.write(s["text"])
+            if s["kind"] == "daily":
+                old, cur = json.loads(s["facts"]), review.summarize_day(conn, s["day"])
+                if any(old.get(k) != cur.get(k) for k in ("n_meals", "intake", "extra", "target")):
+                    st.warning("Out of date: meals, activity or your profile changed since this was written. "
+                               "Use the button above to regenerate it (for the day selected in the sidebar).")
 
     with st.expander("Full decision log (including 'no action')"):
         rows = db.decisions(conn, day)

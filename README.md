@@ -58,6 +58,25 @@ python -m nutrimove.replay run week --direct --fake --auto-confirm   # whole pip
 Only open datasets (WISDM, Food-101) and a synthetic user profile are used. Only aggregated, synthetic numbers are sent to the LLM; no photos, no real personal or health data.
 Calories are rough estimates, not medical advice.
 
+## Live food camera (overlay)
+
+```bash
+python -m nutrimove.live                 # laptop webcam -> http://localhost:8001 (only this laptop can reach it)
+python -m nutrimove.live --lan           # phone camera: HTTPS on your Wi-Fi + secret token in the URL it prints
+python -m nutrimove.live --fps 0.5       # lighter (default 1 frame per second); add --direct to skip the broker
+```
+The page sends a small frame to the food model every 1/fps seconds and shows the best guess in the corner (smoothed over
+the last few frames). "Log this meal" sends it to the agent like any other camera event; confirm it in the Verify tab.
+The model knows 101 foods only and labels the whole frame, so non-food shows as "looking...". On a phone the browser
+warns about the self-made certificate once: choose Advanced / Show Details, then continue. Stop with Ctrl+C.
+
+## Settings tab (your measurements)
+
+The dashboard's **Settings** tab edits your name, age, sex, weight, height and the calorie-burn method; they are saved in the
+database and used by every calorie formula (`config.USER` and `data/user.json` are only defaults). New activity events use
+the new numbers immediately; press "Recalculate" there to update events that were already stored.
+
+# FUTURE STEPS -- NOT FULLY IMPLEMENTED DUE TO PHYSICAL LIMITATIONS
 ## Live phone (Sensor Logger) and heart rate
 
 The phone can replace the WISDM replay as the "wearable". It uses the same classifier, events and agent.
@@ -78,22 +97,3 @@ Phone camera: open the dashboard on the phone, tab "Try it live", use the upload
 **Calorie burn mode** (`ENERGY_MODE` in `config.py`): `motion` (MET of the detected activity), `hybrid` (heart rate when
 >= 90 bpm, otherwise MET; default) or `heartrate` (heart rate only). The Today tab shows heart-rate vs motion-only burn side by side.
 Put your own age, sex, weight, height in `data/user.json` (see `config.py`) so the heart-rate formula fits you.
-
-## Live food camera (overlay)
-
-```bash
-python -m nutrimove.live                 # laptop webcam -> http://localhost:8001 (only this laptop can reach it)
-python -m nutrimove.live --lan           # phone camera: HTTPS on your Wi-Fi + secret token in the URL it prints
-python -m nutrimove.live --fps 0.5       # lighter (default 1 frame per second); add --direct to skip the broker
-```
-The page sends a small frame to the food model every 1/fps seconds and shows the best guess in the corner (smoothed over
-the last few frames). "Log this meal" sends it to the agent like any other camera event; confirm it in the Verify tab.
-The model knows 101 foods only and labels the whole frame, so non-food shows as "looking...". On a phone the browser
-warns about the self-made certificate once: choose Advanced / Show Details, then continue. Stop with Ctrl+C.
-
-## Settings tab (your measurements)
-
-The dashboard's **Settings** tab edits your name, age, sex, weight, height and the calorie-burn method; they are saved in the
-database and used by every calorie formula (`config.USER` and `data/user.json` are only defaults). New activity events use
-the new numbers immediately; press "Recalculate" there to update events that were already stored.
-
